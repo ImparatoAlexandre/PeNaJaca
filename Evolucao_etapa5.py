@@ -6,14 +6,17 @@ Trava    o sinal fica gravado em TABELA_SINAIS na 1.a rodada em que aparece (com
          do dia mudar e o ticker sair da view, o sinal continua. A entrada das opcoes (strikes, IV, valores) fica em
          Entrada_opc_travada (modelo etapa5), como nas outras etapas.
 Regra    todos os sinais entram na tabela, tambem os de um ticker com operacao ainda aberta (2026-11-24; antes os sinais
-         seguintes do mesmo ticker so contavam a partir do dia de saida). O limite fica so no capital (POSICOES_MAX).
+         seguintes do mesmo ticker so contavam a partir do dia de saida).
 Filtro   (2026-11-24) so entra com IV media do par (call + put) / 2 < vol_hist20 do ativo (opcao mais barata que o movimento
          realizado). Os outros ficam na tabela com status 'iv_acima_vol20' (fora da view) e nao bloqueiam o ticker.
          Historico out/25-nov/26: IV < vol20 83 op, acerto 76%, mediana +22.6%; IV >= vol20 15 op, acerto 47%, -2.6k sem outliers.
 Saida    alvo +-ALVO (11%) no ativo; sem alvo sai ao close do CORTE.o dia de pregao (D5). Retorno e lucro como no Evolucao_call_put.
-ordem    ordem do sinal no dia pela razao IV / vol_hist20 (1 = opcao mais barata face ao movimento); define a prioridade no capital.
-Capital  ate POSICOES_MAX (2) operacoes ao mesmo tempo, VALOR_OPERACAO (5000) cada = 10k; selecionada_capital_unico (capital_unico
-         na view) marca as que cabem nas 2 posicoes. Simulacao out/25-nov/26: 56 op, 48.2k (1 posicao: 18.8k; 5 posicoes: 83.4k com 25k).
+ordem    ordem do sinal no dia pela IV media do par (1 = menor IV), so entre os que passam no filtro.
+Selecao  (2026-11-28) em cada dia entram as SELECAO_DIA (2) de menor IV, VALOR_OPERACAO (5000) cada; operacoes abertas de dias
+         anteriores NAO impedem as novas (sem limite de posicoes; pico historico 9 abertas = 45k). selecionada_capital_unico
+         (capital_unico na view) marca as que entram. Antes: ate 2-3 posicoes ao mesmo tempo pela razao IV / vol_hist20.
+         Simulacao out/25-nov/26 sem outliers: 2/dia menor IV 109 op, acerto 78%, 91.9k (razao IV/vol20: 79.7k);
+         1/dia 56.6k; 3/dia 102.5k (pico 55k). Antes, 3 posicoes pela razao: 60.2k.
 Grava    tabela Evolucao_etapa5 na DuckDB e no SQLite do Metabase (e TABELA_SINAIS / Entrada_opc_travada).
 """
 import sqlite3
@@ -33,7 +36,7 @@ TABELA_DESTINO = "Evolucao_etapa5"
 TABELA_SINAIS = "Sinais_etapa5"
 ALVO = 0.11
 CORTE = 5
-POSICOES_MAX = 2          # operacoes abertas ao mesmo tempo (2026-11-24; antes 1 = capital unico)
+SELECAO_DIA = 2           # melhores do dia (menor IV) que entram, sem limite de posicoes abertas (2026-11-28)
 STATUS_IV = "iv_acima_vol20"
 
 COLUNAS = cp.COLUNAS + base.INDICADORES + ["amp_med20", "amp_med5"]
@@ -117,18 +120,15 @@ def avaliar_sinais(con, sinais, px, opc):
 
 
 def marcar_capital(df):
-    """Ate POSICOES_MAX operacoes ao mesmo tempo; no mesmo dia entra primeiro a de menor razao IV / vol_hist20.
-    Uma posicao fica livre no dia de saida (fim_capital), como no capital unico das outras etapas."""
+    """Em cada dia entram as SELECAO_DIA operacoes de menor IV (ja com IV < vol_hist20); operacoes abertas de dias
+    anteriores nao impedem as novas (sem limite de posicoes)."""
     df["selecionada_capital_unico"] = False
     validas = df[df.status.isin(cp.STATUS_FECHADAS + ["aberta"])]
-    df.loc[validas.index, "ordem_selecao_dia"] = validas.groupby("dataoperacao")._ratio.rank(method="first").astype(int)
-    abertos = []
-    for i in validas.sort_values(["dataoperacao", "_ratio", "ticker"]).index:
-        d = df.at[i, "dataoperacao"]
-        abertos = [f for f in abertos if f > d]
-        if len(abertos) < POSICOES_MAX:
-            df.at[i, "selecionada_capital_unico"] = True
-            abertos.append(str(df.at[i, "fim_capital"]))
+    iv = (validas.vol_call + validas.vol_put) / 2
+    ordem = pd.concat([iv, validas.ticker], axis=1, keys=["iv", "ticker"]).sort_values(["iv", "ticker"])
+    ordem["n"] = ordem.groupby(validas.dataoperacao.loc[ordem.index]).cumcount() + 1
+    df.loc[ordem.index, "ordem_selecao_dia"] = ordem.n
+    df.loc[ordem.index[ordem.n <= SELECAO_DIA], "selecionada_capital_unico"] = True
     return df
 
 
