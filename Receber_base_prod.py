@@ -4,7 +4,7 @@
 # Na dev:  python Receber_base_prod.py
 # A prod exporta a base 1x por dia (depois das 18:00) e entrega-a a dev pelo Taildrop quando a dev esta online;
 # o zip fica a espera na caixa do Taildrop (ou em Downloads) ate este comando. Usa o zip mais recente, valida as
-# bases e troca C:\BD\Stocks.duckdb e C:\Metabase\data\visualizacao.sqlite (Metabase parado durante a troca).
+# bases e troca C:\BD\Stocks.duckdb e C:\Metabase\data\visualizacao.sqlite (Metabase parado durante a troca, se estiver ligado).
 # Se a atualizacao da dev estiver a correr, espera ate 30 min que acabe.
 import os
 import shutil
@@ -27,7 +27,7 @@ CAIXA = Path(r"C:\DataMarket\base_prod_recebida")   # onde o Taildrop entrega os
 DOWNLOADS = Path.home() / "Downloads"               # o Tailscale do Windows pode guardar aqui por conta propria
 BACKUP_DIR = Path(r"C:\BD\backup_antes_prod")       # so a ultima base da dev antes da troca
 LOG_FILE = Path(r"C:\DataMarket\RECEBER_BASE.txt")
-CONTAINER_METABASE = "metabase"
+IMAGEM_METABASE = "metabase/metabase"   # o container e achado pela imagem (prod: "metabase", dev: "metabase-antigo")
 DESTINOS = {"Stocks.duckdb": Path(r"C:\BD\Stocks.duckdb"),
             "visualizacao.sqlite": Path(r"C:\Metabase\data\visualizacao.sqlite")}
 
@@ -74,13 +74,37 @@ def validar(pasta):
     return f"Stocks_Ind ate {data_duck} ({n_duck} linhas), SQLite ate {data_sql}"
 
 
-def docker(acao):
+def parar_metabase():
+    """Para o container do Metabase que estiver a correr; devolve o nome dele (None se nao havia nenhum a correr)."""
     try:
-        r = subprocess.run(["docker", acao, CONTAINER_METABASE], capture_output=True, text=True, timeout=180)
-        if r.returncode != 0:
-            log(f"Aviso: docker {acao} {CONTAINER_METABASE} falhou: {(r.stderr or r.stdout).strip()[:200]}")
+        r = subprocess.run(["docker", "ps", "--format", "{{.Names}}\t{{.Image}}"],
+                           capture_output=True, text=True, timeout=60)
     except Exception as e:
-        log(f"Aviso: docker {acao} {CONTAINER_METABASE} nao executado: {e}")
+        log(f"Aviso: docker indisponivel ({e}) - troca sem parar o Metabase")
+        return None
+    if r.returncode != 0:
+        log("Aviso: Docker desligado - troca sem parar o Metabase")
+        return None
+    nomes = [n for n, img in (l.split("\t", 1) for l in r.stdout.splitlines() if "\t" in l)
+             if img.startswith(IMAGEM_METABASE)]
+    if not nomes:
+        return None   # Metabase parado: nada a parar nem a voltar a ligar
+    r = subprocess.run(["docker", "stop", nomes[0]], capture_output=True, text=True, timeout=180)
+    if r.returncode != 0:
+        log(f"Aviso: docker stop {nomes[0]} falhou: {(r.stderr or r.stdout).strip()[:200]}")
+        return None
+    return nomes[0]
+
+
+def ligar_metabase(nome):
+    if not nome:
+        return
+    try:
+        r = subprocess.run(["docker", "start", nome], capture_output=True, text=True, timeout=180)
+        if r.returncode != 0:
+            log(f"Aviso: docker start {nome} falhou: {(r.stderr or r.stdout).strip()[:200]} - ligar o Metabase a mao")
+    except Exception as e:
+        log(f"Aviso: docker start {nome} nao executado: {e} - ligar o Metabase a mao")
 
 
 def instalar(zip_path):
@@ -94,7 +118,7 @@ def instalar(zip_path):
     resumo = validar(pasta)
 
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    docker("stop")
+    metabase = parar_metabase()   # so volta a ligar o que estava ligado
     try:
         for nome, destino in DESTINOS.items():
             if destino.exists():
@@ -107,7 +131,7 @@ def instalar(zip_path):
             shutil.copy2(pasta / nome, tmp)
             os.replace(tmp, destino)
     finally:
-        docker("start")
+        ligar_metabase(metabase)
         shutil.rmtree(pasta, ignore_errors=True)
     return resumo
 
