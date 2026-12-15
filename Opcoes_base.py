@@ -5,7 +5,7 @@ Sinais   carregar_operacoes: sinais de oper_abertas (dia_hist = 1) com opcoes de
 Precos   carregar_precos (Stocks_Ind) e carregar_opcoes (Call_Put_dados); cadeia = opcoes do registo do dia (ou do mais
          recente ate DIAS_FALLBACK_CADEIA dias antes); preco_opcao = Black-Scholes (bs_opcao, ate 2026-11-17 no Evolucao_opc_collar) com a
          IV da recolha, sem IV usa o lastPrice; escolher_por_delta = contrato com delta mais proximo (ate DELTA_TOLERANCIA).
-Prazo    dias_uteis do dia seguinte ate ao fim (inclusive); venc_valido = vencimento aceite para as pernas (desde 2026-10-27:
+Prazo    dias_uteis do dia seguinte ate ao fim (inclusive, sem FERIADOS_NYSE desde 2026-12-16); venc_valido = vencimento aceite para as pernas (desde 2026-10-27:
          sexta-feira com >= 10 dias uteis; antes >= 8).
 Trava    sinal de hoje: na 1.a rodada em que tem entrada, vencimento, strike, IV e valor das opcoes vao para
          TABELA_TRAVAS; as rodadas seguintes do dia (e dos dias seguintes) usam essa entrada, nao a cadeia
@@ -36,6 +36,34 @@ JUROS = 0.04
 _N = NormalDist().cdf
 VOL_MINIMA_BS = 0.01
 
+# Feriados da bolsa de NY (pregao fechado o dia todo), 2026-12-15. Usados em dias_uteis e em e_dia_vencimento:
+# quando a sexta e feriado (ex.: 25/12/2026, 01/01/2027, Sexta-feira Santa) as opcoes semanais vencem na quinta.
+# ATUALIZAR no fim de cada ano (a lista acaba em 2028).
+FERIADOS_NYSE = [
+    "2025-01-01", "2025-01-09", "2025-01-20", "2025-02-17", "2025-04-18", "2025-05-26", "2025-06-19", "2025-07-04",
+    "2025-09-01", "2025-11-27", "2025-12-25",
+    "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07",
+    "2026-11-26", "2026-12-25",
+    "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06",
+    "2027-11-25", "2027-12-24",
+    "2028-01-17", "2028-02-21", "2028-04-14", "2028-05-29", "2028-06-19", "2028-07-04", "2028-09-04", "2028-11-23",
+    "2028-12-25",
+]
+_FERIADOS = set(date.fromisoformat(d) for d in FERIADOS_NYSE)
+_FERIADOS_NP = np.array(FERIADOS_NYSE, dtype="datetime64[D]")
+# dias_uteis so desconta os feriados a partir deste dia (mantem o historico: com feriados, 18 operacoes antigas ficavam
+# com vencimento abaixo do minimo de dias uteis e seriam reescolhidas, ex. etapa5 de 13/11 e 20/11)
+DATA_REGRA_FERIADOS = "20261216"
+
+
+def e_dia_vencimento(d: date) -> bool:
+    """Dia de vencimento das opcoes semanais: sexta-feira util, ou quinta-feira quando a sexta seguinte e feriado."""
+    if isinstance(d, datetime):  # pd.Timestamp / datetime: compara como data
+        d = d.date()
+    if d.weekday() == 4:
+        return d not in _FERIADOS
+    return d.weekday() == 3 and (d + timedelta(days=1)) in _FERIADOS and d not in _FERIADOS
+
 
 def bs_opcao(spot, strike, data_evolucao, vencimento, vol, tipo):
     """Preco Black-Scholes (mesma formula de "BS precificacao.xlsx"): juro JUROS, prazo em dias uteis / 252, no dia do
@@ -46,7 +74,7 @@ def bs_opcao(spot, strike, data_evolucao, vencimento, vol, tipo):
         vol = vol / 100
     dia = datetime.strptime(str(data_evolucao), "%Y%m%d").date()
     venc = vencimento if isinstance(vencimento, date) else datetime.strptime(str(vencimento)[:10], "%Y-%m-%d").date()
-    du = int(np.busday_count(dia + timedelta(days=1), venc + timedelta(days=1)))
+    du = dias_uteis(dia, venc)
     is_call = str(tipo).upper() == "CALL"
     if du <= 0:
         return max(spot - strike, 0.0) if is_call else max(strike - spot, 0.0)
@@ -72,16 +100,18 @@ def ymd(d: date) -> str:
 
 
 def dias_uteis(inicio: date, fim: date) -> int:
-    # dias uteis do dia seguinte a inicio ate fim (inclusive)
-    return int(np.busday_count(inicio + timedelta(days=1), fim + timedelta(days=1)))
+    # dias uteis do dia seguinte a inicio ate fim (inclusive); sem FERIADOS_NYSE quando inicio >= DATA_REGRA_FERIADOS
+    feriados = _FERIADOS_NP if ymd(inicio) >= DATA_REGRA_FERIADOS else []
+    return int(np.busday_count(inicio + timedelta(days=1), fim + timedelta(days=1), holidays=feriados))
 
 
 def venc_valido(dia, venc) -> bool:
-    """Vencimento aceite para as pernas de um sinal do dia: desde DATA_REGRA_VENC sexta-feira com >= DIAS_UTEIS_MIN_VENC
-    dias uteis; antes >= DIAS_UTEIS_MIN_VENC_ANTES dias uteis (qualquer dia da semana)."""
+    """Vencimento aceite para as pernas de um sinal do dia: desde DATA_REGRA_VENC dia de vencimento semanal (sexta, ou
+    quinta antes de sexta feriado: e_dia_vencimento) com >= DIAS_UTEIS_MIN_VENC dias uteis; antes >= DIAS_UTEIS_MIN_VENC_ANTES
+    dias uteis (qualquer dia da semana)."""
     d0 = para_data(dia)
     if ymd(d0) >= DATA_REGRA_VENC:
-        return venc.weekday() == 4 and dias_uteis(d0, venc) >= DIAS_UTEIS_MIN_VENC
+        return e_dia_vencimento(venc) and dias_uteis(d0, venc) >= DIAS_UTEIS_MIN_VENC
     return dias_uteis(d0, venc) >= DIAS_UTEIS_MIN_VENC_ANTES
 
 

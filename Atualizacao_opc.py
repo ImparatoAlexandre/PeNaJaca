@@ -6,6 +6,8 @@ import duckdb
 import pandas as pd
 import yfinance as yf
 
+from Opcoes_base import e_dia_vencimento
+
 
 DB_FILE = r"C:\BD\Stocks.duckdb"
 SQLITE_FILE = r"C:\Metabase\data\visualizacao.sqlite"
@@ -13,8 +15,8 @@ SQLITE_FILE = r"C:\Metabase\data\visualizacao.sqlite"
 TABELA_LIQUIDEZ = "Stocks_OPC_liquidez"
 TABELA_OPC = "Call_Put_dados"
 
-QUANTIDADE_VENCIMENTOS = 3  # 3 sextas chegam: modelos usam a 1.a com >= 10 dias uteis (no maximo a 3.a), termometro as 2 primeiras
-FAIXA_STRIKES = 0.20     # todos os strikes da cadeia a +-20% do preco, nos QUANTIDADE_VENCIMENTOS vencimentos (sexta)
+QUANTIDADE_VENCIMENTOS = 3  # 3 vencimentos semanais chegam: modelos usam o 1.o com >= 10 dias uteis (no maximo o 3.o), termometro os 2 primeiros
+FAIXA_STRIKES = 0.20     # todos os strikes da cadeia a +-20% do preco, nos QUANTIDADE_VENCIMENTOS vencimentos (sexta, ou quinta se a sexta e feriado)
 DIAS_SQLITE = 30         # SQLite do Metabase recebe so as recolhas reais dos ultimos 30 dias (a DuckDB guarda tudo)
 # Contratos das operacoes (fora da faixa ou de tickers que sairam da liquidez) continuam a ser recolhidos ate ao vencimento.
 SQL_CONTRATOS_OPERACOES = """
@@ -69,7 +71,7 @@ def proximos_vencimentos(tk: yf.Ticker, hoje: datetime):
     vencimentos = []
     for venc in tk.options:
         dt = datetime.strptime(venc, "%Y-%m-%d")
-        if dt.date() >= hoje.date() and dt.weekday() == 4:
+        if dt.date() >= hoje.date() and e_dia_vencimento(dt.date()):  # sexta, ou quinta se a sexta e feriado
             vencimentos.append((dt, venc))
     vencimentos.sort(key=lambda item: item[0])
     return [venc for _, venc in vencimentos[:QUANTIDADE_VENCIMENTOS]]

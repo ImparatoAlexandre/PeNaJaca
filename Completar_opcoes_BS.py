@@ -23,7 +23,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from Opcoes_base import delta_bs, dias_uteis, para_data, venc_valido, ymd
+from Opcoes_base import delta_bs, dias_uteis, e_dia_vencimento, para_data, venc_valido, ymd
 from Opcoes_base import bs_opcao
 
 
@@ -52,7 +52,7 @@ def passo_strike(preco):
 def sextas(d0, n):
     out, d = [], d0 + timedelta(days=1)
     while len(out) < n:
-        if d.weekday() == 4 and venc_valido(d0, d):
+        if e_dia_vencimento(d) and venc_valido(d0, d):  # sexta, ou quinta se a sexta e feriado
             out.append(d)
         d += timedelta(days=1)
     return out
