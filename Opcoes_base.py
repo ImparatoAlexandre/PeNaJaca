@@ -153,6 +153,36 @@ INDICADORES = ["liquidez", "MOM20", "dist_MM50%", "VR10", "vol_hist20", "MIN %",
 JANELA_VOL = 20  # vol_hist20: vol realizada anualizada (%) dos 20 retornos diarios ate ao dia do sinal
 DIAS_MOV = 7     # MIN % / MAX %: menor Min e maior Max do D1 ao D7 face ao close do sinal
 
+# Colunas de volatilidade da Stocks_Ind (2026-12-15), gravadas pelo Atualizar_Stocks_Ind e pelo Preencher_vol_Stocks_Ind.
+# volN = mesma conta do vol_hist20 em indicadores(): desvio (ddof=1) dos N ultimos retornos diarios em log x raiz(252) x 100.
+# Z60_vol20 = (vol20 - media da vol20 nos 60 pregoes) / desvio da vol20 nos 60 pregoes (|Z| < 0.5 = fase calma).
+# vol10_40 / vol20_40 = razao das vols (> 1: vol curta acima da longa); cruz_* = 1 no dia em que a razao passa de <= 1 para > 1.
+# mov_esperado_D5 = movimento tipico (%) em 5 pregoes pela vol20: vol20 / raiz(252) x raiz(5).
+COLUNAS_VOL = ["vol10", "vol20", "vol40", "Z60_vol20", "vol10_40", "vol20_40", "cruz_vol10_40", "cruz_vol20_40",
+               "mov_esperado_D5"]
+HISTORICO_MIN_VOL = 80  # pregoes para o Z60_vol20 sair (20 retornos da vol20 + 60 da media / desvio)
+
+
+def colunas_vol(close):
+    """Colunas COLUNAS_VOL de uma serie de closes de um ativo, ordenada por data (indice preservado)."""
+    close = pd.to_numeric(close, errors="coerce")
+    ret = np.log(close.where(close > 0)).diff()
+    out = pd.DataFrame(index=close.index)
+    for n in (10, 20, 40):
+        out[f"vol{n}"] = ret.rolling(n, min_periods=n).std(ddof=1) * math.sqrt(252) * 100
+    media = out["vol20"].rolling(60, min_periods=60).mean()
+    desvio = out["vol20"].rolling(60, min_periods=60).std(ddof=1)
+    out["Z60_vol20"] = ((out["vol20"] - media) / desvio).replace([np.inf, -np.inf], np.nan)
+    for curta in (10, 20):
+        razao = (out[f"vol{curta}"] / out["vol40"]).replace([np.inf, -np.inf], np.nan)
+        anterior = razao.shift(1)
+        cruz = ((razao > 1) & (anterior <= 1)).astype(float)
+        out[f"vol{curta}_40"] = razao
+        out[f"cruz_vol{curta}_40"] = cruz.where(razao.notna() & anterior.notna())
+    out["mov_esperado_D5"] = out["vol20"] / math.sqrt(252) * math.sqrt(5)
+    arred = {c: 3 for c in ("vol10_40", "vol20_40")}
+    return out[COLUNAS_VOL].round({c: arred.get(c, 2) for c in COLUNAS_VOL})
+
 
 def carregar_indicadores(con, tickers, desde):
     inicio = (pd.Timestamp(desde) - pd.Timedelta(days=60)).strftime("%Y%m%d")

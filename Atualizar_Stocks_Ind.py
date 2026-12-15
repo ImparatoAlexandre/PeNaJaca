@@ -16,6 +16,7 @@ try:
     from statsmodels.tsa.stattools import adfuller, kpss
     import os
     import duckdb
+    from Opcoes_base import COLUNAS_VOL, colunas_vol
     import warnings
     warnings.filterwarnings("ignore")
 
@@ -334,6 +335,9 @@ def processar_ticker(ticker_symbol, historico_lote=None, historico_salvo=None):
     for n in (5, 10, 20):
         df[f"MOM{n}"] = ((df["close"] / df["close"].shift(n) - 1) * 100).round(2)
         df[f"MME{n}"] = df["close"].ewm(span=n, adjust=False, min_periods=n).mean().round(2)
+    # VOLATILIDADE (vol10/20/40, Z60_vol20, razoes, cruzamentos, mov_esperado_D5): formula unica em Opcoes_base.colunas_vol;
+    # o Z60_vol20 precisa de 80 pregoes, cabe no CALC_LOOKBACK
+    df[COLUNAS_VOL] = colunas_vol(df["close"])
 
     # DISPERSAO
     df["ln"] = np.log(df["volume"] / df["volume"].shift(1)).round(2)
@@ -376,7 +380,7 @@ def processar_ticker(ticker_symbol, historico_lote=None, historico_salvo=None):
     colunas_final = ["Stock_ID", "ticker", "data", "Open", "Max", "Min", "close", "volume", "dis.vl"] + [
         col for col in df_resultado.columns
         if "And_" in col or "Z_" in col or "ADF" in col or "KP" in col
-    ] + ["RL10", "RL15", "y_estimado", "MM5", "MM10", "MM15", "MM50", "dist_MM50%", "MM_5_10", "MM_5_15", "MOM5", "MOM10", "MOM20", "MME5", "MME10", "MME20", "close-max", "close-min", "max-min", "close-max%", "close-min%", "max-min%", "VR10"]
+    ] + ["RL10", "RL15", "y_estimado", "MM5", "MM10", "MM15", "MM50", "dist_MM50%", "MM_5_10", "MM_5_15", "MOM5", "MOM10", "MOM20", "MME5", "MME10", "MME20", "close-max", "close-min", "max-min", "close-max%", "close-min%", "max-min%", "VR10"] + COLUNAS_VOL
 
     return df_resultado[colunas_final]
 
@@ -416,7 +420,7 @@ final.to_csv(CSV_OUTPUT, index=False, encoding="utf-8-sig")
 # =========================
 # GRAVA RESULTADO EM STOCKS_IND
 # =========================
-db_cols = ["ticker", "data", "Open", "Max", "Min", "close", "volume", "dis.vl", "And_10", "Z_10d", "ADF10", "KP10", "RL10", "RL15", "y_estimado", "MM5", "MM10", "MM15", "MM50", "dist_MM50%", "MM_5_10", "MM_5_15", "MOM5", "MOM10", "MOM20", "MME5", "MME10", "MME20", "close-max", "close-min", "max-min", "close-max%", "close-min%", "max-min%", "VR10", "Stock_ID"]
+db_cols = ["ticker", "data", "Open", "Max", "Min", "close", "volume", "dis.vl", "And_10", "Z_10d", "ADF10", "KP10", "RL10", "RL15", "y_estimado", "MM5", "MM10", "MM15", "MM50", "dist_MM50%", "MM_5_10", "MM_5_15", "MOM5", "MOM10", "MOM20", "MME5", "MME10", "MME20", "close-max", "close-min", "max-min", "close-max%", "close-min%", "max-min%", "VR10"] + COLUNAS_VOL + ["Stock_ID"]
 final_db = final.copy()
 if "Stock_ID" in final_db.columns:
     final_db = final_db[final_db["Stock_ID"].notna()].copy()
@@ -424,7 +428,7 @@ if "Stock_ID" in final_db.columns:
     con = duckdb.connect(DB_FILE, config={"memory_limit": "2GB"})
     con.execute('ALTER TABLE Stocks_Ind ADD COLUMN IF NOT EXISTS "MM50" DOUBLE')
     con.execute('ALTER TABLE Stocks_Ind ADD COLUMN IF NOT EXISTS "dist_MM50%" DOUBLE')
-    for col in ("MOM5", "MOM10", "MOM20", "MME5", "MME10", "MME20"):
+    for col in ("MOM5", "MOM10", "MOM20", "MME5", "MME10", "MME20", *COLUNAS_VOL):
         con.execute(f'ALTER TABLE Stocks_Ind ADD COLUMN IF NOT EXISTS "{col}" DOUBLE')
     con.register("final_db", final_db)
     con.execute("CREATE TEMP TABLE ids_atualizar AS SELECT Stock_ID FROM final_db")
