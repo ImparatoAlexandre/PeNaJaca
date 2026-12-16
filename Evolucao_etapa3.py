@@ -8,7 +8,7 @@ Sinais   oper_abertas com estrategia = "ext", dia_hist = 1 e ordem_selecao_dia <
          (Alta / Muito alta, mesma selecao das Etapas 1 e 2: Opcoes_base.carregar_operacoes).
 Filtro   VR10 < VR10_MAX (2.5; era 1.3) e vol_hist20 > VOL_MIN (70%).
 Regras   (MODELOS) IV de cada perna (call e put) em ]iv_min, iv_max], alvo ±alvo no ativo, corte ao close do corte.o dia de pregao:
-           etapa3 (segura): IV 60-80%, ±7%, D5   -> historico out/25-nov/26 (VR10 < 2.5): 63 sinais, acerto 79%, pior -23%
+           etapa3 (segura): IV 60-80%, ±7% (±8% desde 2026-12-17), D5   -> historico out/25-nov/26 (VR10 < 2.5): 63 sinais, acerto 79%, pior -23%
          (2026-11-11; antes a etapa3 era ±10%, D7, sem limite de IV.) Sinais sem opcoes ficam na tabela (a view nao os mostra).
 Colunas  (Opcoes_base.calcular_indicadores, tambem usadas nas etapas 1 e 2) MOM20, dist_MM50% e VR10: Stocks_Ind no dia do sinal.
          vol_hist20: vol realizada anualizada (%) dos JANELA_VOL retornos diarios ate ao dia do sinal (mesma conta do Vol_momento).
@@ -38,7 +38,8 @@ VR10_MAX = 2.5   # 2026-11-11: 1.3 -> 2.5 (etapa3 +10 operacoes, mesmo acerto; v
 VOL_MIN = 70.0
 
 MODELOS = {
-    "etapa3": dict(tabela="Evolucao_etapa3", iv_min=0.60, iv_max=0.80, alvo=0.07, corte=5),
+    # alvo None = cp.alvo_padrao pela data do sinal (7% ate 2026-12-16, 8% desde 2026-12-17)
+    "etapa3": dict(tabela="Evolucao_etapa3", iv_min=0.60, iv_max=0.80, alvo=None, corte=5),
 }
 
 INDICADORES = base.INDICADORES  # calculados no Opcoes_base (comuns as etapas 1 a 4)

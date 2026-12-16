@@ -1,12 +1,12 @@
 -- Cria a view Evolucao_put_operacoes (SQLite do Metabase e DuckDB). Corre uma vez, a view acompanha as tabelas.
 -- Modelos (o modelo stock, tabela Evolucao_stock, saiu da view em 2026-11-11):
 --   etapa1:       (tabela Evolucao_call_put) compra call delta 0.30 e put delta -0.30 (1 call + 1 put, retorno do par), so sinais ext ordem 1,
---                 IV da call e da put <= 75%, sai quando o ativo toca +7% ou -7%, sem alvo sai ao close do D5 (status corte; D7 ate 2026-11-24)
+--                 IV da call e da put <= 75%, sai quando o ativo toca +7% ou -7% (+-8% desde 2026-12-17), sem alvo sai ao close do D5 (status corte; D7 ate 2026-11-24)
 --                 (alvo_saida = alvo de alta, stop_saida = alvo de baixa)
 --   etapa2:       (tabela Evolucao_vol_call_put) igual a etapa1, mas entre os sinais ext ordem 1 a 3 entra 1 par por dia, o de menor vol media (call + put) / 2,
 --                 sem par com IV da call ou da put acima de 80%, alvo +10% ou -10%, sem alvo sai ao close do D5 (status corte)
 --   etapa3:       (tabela Evolucao_etapa3, Evolucao_etapa3.py) regra segura: igual a etapa1 (call 0.30 + put -0.30), sinais ext ordem 1 a 3
---                 com VR10 < 2.5 e vol_hist20 > 70%, IV da call e da put entre 60% e 80%, alvo +7% ou -7%, sem alvo sai ao close do D5
+--                 com VR10 < 2.5 e vol_hist20 > 70%, IV da call e da put entre 60% e 80%, alvo +7% ou -7% (+-8% desde 2026-12-17), sem alvo sai ao close do D5
 --   etapa4:       saiu em 2026-11-24 (tabela antiga em Evolucao_etapa4_backup_20261124)
 --   etapa13:      (tabela Evolucao_etapa13, Evolucao_etapa13.py) etapa1 + etapa3 num so capital unico, com os buracos: nos dias sem
 --                 sinal das etapas 1/3, sinais da ordem so entre tickers com opcoes liquidas (oper_abertas_liq, amplitude >= 10%)

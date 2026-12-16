@@ -4,8 +4,8 @@ Fontes   prioridade 0: as operacoes ja calculadas das tabelas Evolucao_call_put 
          (mesmo sinal nas duas: fica o da etapa1).
          prioridade 1 (buracos): sinais de oper_abertas_liq (Operacoes_abertas_ext: ordem so entre os tickers com opcoes liquidas,
          ordem_liq <= 3 e amplitude_candle >= 10%), com as mesmas regras:
-           liq_etapa1: ordem_liq = 1, IV da call e da put <= 75%, ±7%, corte D5 (regras do Evolucao_call_put)
-           liq_etapa3: ordem_liq <= 3, VR10 < 2.5, vol_hist20 > 70, IV de cada perna em ]60%, 80%], ±7%, corte D5 (Evolucao_etapa3)
+           liq_etapa1: ordem_liq = 1, IV da call e da put <= 75%, ±7% (±8% desde 2026-12-17), corte D5 (regras do Evolucao_call_put)
+           liq_etapa3: ordem_liq <= 3, VR10 < 2.5, vol_hist20 > 70, IV de cada perna em ]60%, 80%], ±7% (±8% desde 2026-12-17), corte D5 (Evolucao_etapa3)
          Sinal de buraco igual (dia e ticker) a uma operacao das etapas 1/3 nao entra de novo.
 Capital  capital unico partilhado: uma operacao de cada vez; no mesmo dia entram primeiro as etapas 1/3, depois os buracos
          (por ordem). Todos os sinais ficam na tabela; selecionada_capital_unico marca os que entram.
@@ -38,7 +38,7 @@ FONTES = {  # prioridade 0, por esta ordem
 }
 REGRAS_LIQ = {  # prioridade 1 (buracos)
     "liq_etapa1": dict(modelo="etapa13_liq1", ordem_max=1, filtro_sinal=False,
-                       iv_min=None, iv_max=cp.VOL_MAX, alvo=cp.ALVO_PCT, corte=cp.CORTE_DU),
+                       iv_min=None, iv_max=cp.VOL_MAX, alvo=None, corte=cp.CORTE_DU),  # alvo None = cp.alvo_padrao
     "liq_etapa3": dict(modelo="etapa13_liq3", ordem_max=e3.ORDEM_MAX, filtro_sinal=True,
                        iv_min=e3.MODELOS["etapa3"]["iv_min"], iv_max=e3.MODELOS["etapa3"]["iv_max"],
                        alvo=e3.MODELOS["etapa3"]["alvo"], corte=e3.MODELOS["etapa3"]["corte"]),

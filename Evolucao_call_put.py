@@ -5,7 +5,7 @@ Sinais   oper_abertas com estrategia = ESTRATEGIA ("ext") e ordem_selecao_dia <=
 Entrada  no dia da operacao, ao close (close_oper), no 1.o vencimento aceite por base.venc_valido (sexta com >= 10 du):
            - compra o par 1 call (delta mais proximo de CALL_DELTA) + 1 put (delta mais proximo de PUT_DELTA),
              na mesma quantidade; VALOR_OPERACAO e aplicado no par.
-Saida    1.o dia apos a operacao em que o ativo toca +ALVO_PCT (Max) ou -ALVO_PCT (Min): vende a call e a put
+Saida    1.o dia apos a operacao em que o ativo toca +alvo (Max) ou -alvo (Min) [alvo_padrao: 7%, 8% desde 2026-12-17]: vende a call e a put
          (ativo ao alvo ou na abertura, se abrir alem dele) -> status 'alvo_alta' / 'alvo_baixa'.
          Os dois alvos no mesmo dia: usa o close desse dia (status pelo lado com maior movimento).
          Sem alvo ate ao CORTE_DU.o dia de pregao apos a entrada: vende as duas ao close desse dia (status 'corte').
@@ -36,7 +36,10 @@ ESTRATEGIA = "ext"   # so sinais ext (None = ext + fase2)
 ORDEM_MAX = 1
 CALL_DELTA = 0.30
 PUT_DELTA = -0.30
-ALVO_PCT = 0.07      # alvo de alta e de baixa no ativo (era 0.10 ate 2026-11-08)
+ALVO_PCT = 0.07      # alvo de alta e de baixa no ativo (era 0.10 ate 2026-11-08); vale para sinais ate 2026-12-16
+ALVO_PCT_NOVO = 0.08     # 2026-12-17: alvo 7% -> 8% (etapa1, etapa3 e etapa13) para sinais desde DATA_REGRA_ALVO_NOVO;
+DATA_REGRA_ALVO_NOVO = "20261217"  # simulacao out/25-dez/26 capital unico etapas 1+3+13: 7% 79.8k -> 8% 96.9k sem outliers,
+                                   # positivas 74% -> 77%, alvo atingido 97% -> 92%, pior -39% -> -60%
 CORTE_DU = 5         # sem alvo: sai ao close do 5.o dia de pregao apos a entrada (None = ate ao vencimento)
                      # 2026-11-24: D7 -> D5 (todas as etapas em D5; simulacao: etapa1 capital unico 55.8k -> 51.2k,
                      # 2 cortes QCOM/SPCX; etapa13 76.2k -> 72.6k, drawdown composto -52% -> -40%)
@@ -79,10 +82,15 @@ def valor_saida(opc_t, tipo, p, dia, spot):
     return max(spot - p["k"], 0.0) if tipo == "CALL" else max(p["k"] - spot, 0.0)
 
 
+def alvo_padrao(dataoperacao):
+    """Alvo das etapas conservadoras (1, 3, 13) pela data do sinal: ALVO_PCT ate a regra nova, ALVO_PCT_NOVO depois."""
+    return ALVO_PCT_NOVO if str(dataoperacao) >= DATA_REGRA_ALVO_NOVO else ALVO_PCT
+
+
 def avaliar(op, px_t, opc_t, trava=None, alvo_pct=None, corte_du=None):
     """trava: entrada ja gravada em Entrada_opc_travada para este sinal (usa-a em vez de escolher pela cadeia do dia).
-    alvo_pct / corte_du: None = ALVO_PCT / CORTE_DU deste modulo."""
-    alvo_pct = ALVO_PCT if alvo_pct is None else alvo_pct
+    alvo_pct / corte_du: None = alvo_padrao(data do sinal) / CORTE_DU deste modulo."""
+    alvo_pct = alvo_padrao(op.dataoperacao) if alvo_pct is None else alvo_pct
     corte_du = CORTE_DU if corte_du is None else corte_du
     out = {"dataoperacao": op.dataoperacao, "hora": op.hora, "ticker": op.ticker, "estrategia": op.estrategia, "close_oper": op.close_oper,
            "ordem_selecao_dia": op.ordem_selecao_dia}
