@@ -179,7 +179,8 @@ def carregar_precos(con, tickers, desde):
 
 
 # Indicadores do sinal (colunas das etapas 1 a 4; antes so no Evolucao_etapa3.py, movidos em 2026-11-11)
-INDICADORES = ["liquidez", "MOM20", "dist_MM50%", "VR10", "vol_hist20", "MIN %", "MAX %", "maior_mov %"]
+INDICADORES = ["liquidez", "MOM20", "dist_MM50%", "VR10", "vol_hist20", "MIN %", "MAX %", "maior_mov %",
+               "mov_esperado_D5", "vol10_40", "vol20_40", "Z60_vol20"]  # ultimas 4 desde 2026-12-15 (Stocks_Ind, dia do sinal)
 JANELA_VOL = 20  # vol_hist20: vol realizada anualizada (%) dos 20 retornos diarios ate ao dia do sinal
 DIAS_MOV = 7     # MIN % / MAX %: menor Min e maior Max do D1 ao D7 face ao close do sinal
 
@@ -220,7 +221,9 @@ def carregar_indicadores(con, tickers, desde):
         """
         SELECT CAST(data AS VARCHAR) AS d, trim(ticker) AS ticker, TRY_CAST(close AS DOUBLE) AS c,
                TRY_CAST(Max AS DOUBLE) AS h, TRY_CAST(Min AS DOUBLE) AS l,
-               TRY_CAST(MOM20 AS DOUBLE) AS mom20, TRY_CAST("dist_MM50%" AS DOUBLE) AS dmm50, TRY_CAST(VR10 AS DOUBLE) AS vr10
+               TRY_CAST(MOM20 AS DOUBLE) AS mom20, TRY_CAST("dist_MM50%" AS DOUBLE) AS dmm50, TRY_CAST(VR10 AS DOUBLE) AS vr10,
+               TRY_CAST(mov_esperado_D5 AS DOUBLE) AS mov_esp, TRY_CAST(vol10_40 AS DOUBLE) AS r10,
+               TRY_CAST(vol20_40 AS DOUBLE) AS r20, TRY_CAST(Z60_vol20 AS DOUBLE) AS z60
         FROM Stocks_Ind
         WHERE CAST(data AS VARCHAR) >= ? AND trim(ticker) IN (SELECT unnest(?))
         """, [inicio, list(tickers)]).fetchdf()
@@ -228,7 +231,8 @@ def carregar_indicadores(con, tickers, desde):
 
 
 def indicadores(op, p):
-    """MOM20, dist_MM50% e VR10 da Stocks_Ind no dia do sinal; vol_hist20; MIN % / MAX % do D1 ao D7; maior_mov % = maior |MIN|, |MAX|."""
+    """MOM20, dist_MM50%, VR10, mov_esperado_D5, vol10_40, vol20_40 e Z60_vol20 da Stocks_Ind no dia do sinal; vol_hist20;
+    MIN % / MAX % do D1 ao D7; maior_mov % = maior |MIN|, |MAX|."""
     vazio = dict.fromkeys(INDICADORES[1:], np.nan)
     if p is None or op.dataoperacao not in p.index or not op.close_oper == op.close_oper:
         return vazio
@@ -240,7 +244,8 @@ def indicadores(op, p):
     mn = (fut.l.min() / c0 - 1) * 100 if len(fut) else np.nan
     mx = (fut.h.max() / c0 - 1) * 100 if len(fut) else np.nan
     return {"MOM20": s.mom20, "dist_MM50%": s.dmm50, "VR10": s.vr10, "vol_hist20": vol, "MIN %": mn, "MAX %": mx,
-            "maior_mov %": max(abs(mn), abs(mx)) if len(fut) else np.nan}
+            "maior_mov %": max(abs(mn), abs(mx)) if len(fut) else np.nan,
+            "mov_esperado_D5": s.mov_esp, "vol10_40": s.r10, "vol20_40": s.r20, "Z60_vol20": s.z60}
 
 
 def calcular_indicadores(con, ops):

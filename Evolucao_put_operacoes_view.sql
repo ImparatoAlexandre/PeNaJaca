@@ -19,6 +19,9 @@
 --                 de cada dia, sem limite de operacoes abertas (as anteriores nao impedem as novas)
 -- ordem: ordem_selecao_dia do sinal (todos os modelos)
 -- liquidez, MOM20, dist_MM50%, VR10, vol_hist20, MIN %, MAX %, maior_mov %: todas as etapas (Opcoes_base.calcular_indicadores; MIN / MAX do D1 ao D7 face ao close do sinal)
+-- mov_esperado_D5, vol10_40, vol20_40, Z60_vol20 (desde 2026-12-15): colunas de vol da Stocks_Ind no dia do sinal
+--   mov_esperado_D5 = movimento tipico (%) em 5 pregoes pela vol20; vol10_40 / vol20_40 > 1 = vol curta acima da longa (acelerando);
+--   Z60_vol20 = vol20 normalizada em 60 pregoes (|Z| < 0.5 calma). Aplicar com: python Aplicar_view_operacoes.py
 -- hora: hora:minuto (HH:MM) da rodada em que o sinal entrou em oper_abertas (1.a selecao do dia)
 -- vol_call / vol_put: volatilidade implicita (%) usada no preco de entrada de cada opcao
 -- lucro_operacao: etapa1, etapa2, etapa3, etapa13 e etapa5 = lucro de cada operacao fechada com 5000 (todos os sinais, tambem os que entram com outra operacao aberta;
@@ -34,7 +37,8 @@ WITH ops AS (
            ROUND(vol_put * 100, 1) AS vol_put, venc_put,
            alvo_alta AS alvo_saida, alvo_baixa AS stop_saida, status, SAIDA_data, saida_ativo, saida_call, saida_put, var_MAX_ativo,
            retorno, dias_capital, CASE WHEN selecionada_capital_unico THEN 1 ELSE 0 END AS capital_unico,
-           ordem_selecao_dia AS ordem, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %"
+           ordem_selecao_dia AS ordem, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %",
+           mov_esperado_D5, vol10_40, vol20_40, Z60_vol20
     FROM Evolucao_call_put
     UNION ALL
     SELECT 'etapa2', dataoperacao, hora, ticker, estrategia, close_oper,
@@ -42,7 +46,8 @@ WITH ops AS (
            ROUND(vol_put * 100, 1), venc_put,
            alvo_alta, alvo_baixa, status, SAIDA_data, saida_ativo, saida_call, saida_put, var_MAX_ativo,
            retorno, dias_capital, CASE WHEN selecionada_capital_unico THEN 1 ELSE 0 END,
-           ordem_selecao_dia, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %"
+           ordem_selecao_dia, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %",
+           mov_esperado_D5, vol10_40, vol20_40, Z60_vol20
     FROM Evolucao_vol_call_put
     UNION ALL
     SELECT 'etapa3', dataoperacao, hora, ticker, estrategia, close_oper,
@@ -50,7 +55,8 @@ WITH ops AS (
            ROUND(vol_put * 100, 1), venc_put,
            alvo_alta, alvo_baixa, status, SAIDA_data, saida_ativo, saida_call, saida_put, var_MAX_ativo,
            retorno, dias_capital, CASE WHEN selecionada_capital_unico THEN 1 ELSE 0 END,
-           ordem_selecao_dia, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %"
+           ordem_selecao_dia, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %",
+           mov_esperado_D5, vol10_40, vol20_40, Z60_vol20
     FROM Evolucao_etapa3
     UNION ALL
     SELECT 'etapa13', dataoperacao, hora, ticker, estrategia, close_oper,
@@ -58,7 +64,8 @@ WITH ops AS (
            ROUND(vol_put * 100, 1), venc_put,
            alvo_alta, alvo_baixa, status, SAIDA_data, saida_ativo, saida_call, saida_put, var_MAX_ativo,
            retorno, dias_capital, CASE WHEN selecionada_capital_unico THEN 1 ELSE 0 END,
-           ordem_selecao_dia, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %"
+           ordem_selecao_dia, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %",
+           mov_esperado_D5, vol10_40, vol20_40, Z60_vol20
     FROM Evolucao_etapa13
     UNION ALL
     SELECT 'etapa5', dataoperacao, hora, ticker, estrategia, close_oper,
@@ -66,7 +73,8 @@ WITH ops AS (
            ROUND(vol_put * 100, 1), venc_put,
            alvo_alta, alvo_baixa, status, SAIDA_data, saida_ativo, saida_call, saida_put, var_MAX_ativo,
            retorno, dias_capital, CASE WHEN selecionada_capital_unico THEN 1 ELSE 0 END,
-           ordem_selecao_dia, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %"
+           ordem_selecao_dia, liquidez, MOM20, "dist_MM50%", VR10, vol_hist20, "MIN %", "MAX %", "maior_mov %",
+           mov_esperado_D5, vol10_40, vol20_40, Z60_vol20
     FROM Evolucao_etapa5
 ),
 filtradas AS (
@@ -80,7 +88,8 @@ SELECT
     f.strike_call, f.valor_call, f.strike_put, f.valor_put, f.venc_put,
     f.alvo_saida, f.stop_saida, f.status, f.SAIDA_data, f.saida_ativo, f.saida_call, f.saida_put, f.var_MAX_ativo,
     f.retorno, f.dias_capital, f.capital_unico,
-    f.ordem, f.liquidez, f.MOM20, f."dist_MM50%", f.VR10, f."MIN %", f."MAX %", f."maior_mov %",
+    f.ordem, f.liquidez, f.MOM20, f."dist_MM50%", f.VR10, f.mov_esperado_D5, f.vol10_40, f.vol20_40, f.Z60_vol20,
+    f."MIN %", f."MAX %", f."maior_mov %",
     CASE WHEN f.modelo IN ('etapa1', 'etapa2', 'etapa3', 'etapa13', 'etapa5') AND f.status <> 'aberta'
          THEN ROUND(5000 * f.retorno / 100.0, 2) END AS lucro_operacao
 FROM filtradas f;
