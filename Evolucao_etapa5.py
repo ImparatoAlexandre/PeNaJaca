@@ -10,6 +10,9 @@ Regra    todos os sinais entram na tabela, tambem os de um ticker com operacao a
 Filtro   (2026-11-24) so entra com IV media do par (call + put) / 2 < vol_hist20 do ativo (opcao mais barata que o movimento
          realizado). Os outros ficam na tabela com status 'iv_acima_vol20' (fora da view) e nao bloqueiam o ticker.
          Historico out/25-nov/26: IV < vol20 83 op, acerto 76%, mediana +22.6%; IV >= vol20 15 op, acerto 47%, -2.6k sem outliers.
+Teto IV  (desde DATA_REGRA_IV_MAX = 2026-12-16) tambem so entra com IV media do par < IV_MAX (100%); os outros ficam com status
+         'iv_acima_max' (fora da view). Sinais anteriores a essa data ficam como estavam. Historico out/25-dez/26 (capital unico, 5000):
+         IV >= 100% 28 op, 46% positivas, -2.9k; com o teto 91 op, 84% positivas, 106.9k (sem teto 119 op, 75%, 104.0k).
 Saida    alvo +-ALVO (11%) no ativo; sem alvo sai ao close do CORTE.o dia de pregao (D5). Retorno e lucro como no Evolucao_call_put.
 ordem    ordem do sinal no dia pela IV media do par (1 = menor IV), so entre os que passam no filtro.
 Selecao  (2026-11-28) em cada dia entram as SELECAO_DIA (2) de menor IV, VALOR_OPERACAO (5000) cada; operacoes abertas de dias
@@ -38,6 +41,9 @@ ALVO = 0.11
 CORTE = 5
 SELECAO_DIA = 2           # melhores do dia (menor IV) que entram, sem limite de posicoes abertas (2026-11-28)
 STATUS_IV = "iv_acima_vol20"
+IV_MAX = 100              # teto da IV media do par (%), para sinais desde DATA_REGRA_IV_MAX
+DATA_REGRA_IV_MAX = "20261216"
+STATUS_IV_MAX = "iv_acima_max"
 
 COLUNAS = cp.COLUNAS + base.INDICADORES + ["amp_med20", "amp_med5"]
 
@@ -111,6 +117,8 @@ def avaliar_sinais(con, sinais, px, opc):
                 r["_ratio"] = iv / op.vol20 if op.vol20 == op.vol20 and op.vol20 else float("nan")
                 if not iv < op.vol20:  # vol20 vazia tambem fica fora
                     r["status"] = STATUS_IV
+                elif op.dataoperacao >= DATA_REGRA_IV_MAX and not iv < IV_MAX:
+                    r["status"] = STATUS_IV_MAX
             r["amp_med20"], r["amp_med5"] = op.amp_med20, op.amp_med5
             linhas.append(r)
     gravadas = base.gravar_travas(con, MODELO, novas)
