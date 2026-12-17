@@ -37,7 +37,7 @@ def carregar_historico(con, tickers):
         print(f"{t}: {len(df)} pregoes ({df.data.min()} a {df.data.max()})")
     if not partes:
         return
-    db_cols = eval(re.search(r"db_cols = (\[.*?\])", src).group(1))
+    db_cols = eval(re.search(r"^db_cols = (.*)$", src, re.M).group(1).strip(), g)   # inclui + COLUNAS_VOL
     final = pd.concat(partes, ignore_index=True)[db_cols]
     con.register("novos_ind", final)
     con.execute("DELETE FROM Stocks_Ind WHERE Stock_ID IN (SELECT Stock_ID FROM novos_ind)")

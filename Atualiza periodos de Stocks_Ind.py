@@ -79,7 +79,9 @@ stocks = [
     'CCK', 'CSX', 'CUBE', 'CMI', 'DHI', 'DRI', 'DDOG', 'DVA','SQ', 'MEG.TO', 
     'FIL.TO', 'PKI.TO', 'CR.TO',
     # ADRs / estrangeiras com opcoes liquidas nos EUA (2026-11-10): 6 Alta + ASX (Media, pico de 1 dia)
-    'BABA', 'ONON', 'SE', 'NVO', 'STNE', 'XPEV', 'ASX']
+    'BABA', 'ONON', 'SE', 'NVO', 'STNE', 'XPEV', 'ASX',
+    # alta vol com opcoes liquidas, passam muito na regra de vol (2026-12-16)
+    'NBIS', 'OKLO', 'HUT', 'CLSK', 'USAR', 'WOLF', 'HIMS', 'MRNA']
 
 DATA_INICIO = input("Data inicio para atualizar (AAAAMMDD): ").strip().lstrip("\ufeff")
 DATA_FIM = input("Data fim para atualizar (AAAAMMDD): ").strip().lstrip("\ufeff")
